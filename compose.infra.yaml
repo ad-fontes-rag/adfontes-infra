@@ -1,0 +1,52 @@
+name: ${ADFONTES_BACKBONE_PROJECT:-adfontes}
+services:
+  db:
+    image: pgvector/pgvector:1.0.0-pg19@sha256:982950097fbc56a7e66f3e2a064d767c7421bd58cf879d9ea1e4be403e2bb837
+    restart: unless-stopped
+    mem_limit: 1g
+    cpus: 1.5
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    environment:
+      POSTGRES_DB: adfontes
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+      POSTGRES_INITDB_ARGS: --encoding=UTF8 --auth-host=scram-sha-256
+      ADFONTES_DB_PASSWORD: ${ADFONTES_DB_PASSWORD:?required}
+      ADFONTES_MIGRATION_PASSWORD: ${ADFONTES_MIGRATION_PASSWORD:?required}
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    networks: [database]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "adfontes"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+  gateway:
+    build: ./apisix
+    restart: unless-stopped
+    mem_limit: 384m
+    cpus: 0.75
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    environment:
+      APISIX_STAND_ALONE: "true"
+    ports:
+      - "127.0.0.1:${ADFONTES_PORT:-8080}:9080"
+    networks: [edge]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9080"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+networks:
+  edge: {}
+  database:
+    internal: true
+volumes:
+  pgdata:

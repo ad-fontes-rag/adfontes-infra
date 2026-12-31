@@ -1,0 +1,37 @@
+name: adfontes
+services:
+  db:
+    extends: {file: compose.infra.yaml, service: db}
+    ports:
+      - "127.0.0.1:${ADFONTES_DB_PORT:-5432}:5432"
+    restart: "no"
+  gateway:
+    extends: {file: compose.infra.yaml, service: gateway}
+    restart: "no"
+  app:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      ADFONTES_DB_HOST: db
+      ADFONTES_DB_PASSWORD: ${ADFONTES_DB_PASSWORD:?required}
+      ADFONTES_MIGRATION_PASSWORD: ${ADFONTES_MIGRATION_PASSWORD:?required}
+      ADFONTES_POOL_SIZE: ${ADFONTES_POOL_SIZE:-8}
+      ADFONTES_UPLOAD_LIMIT: ${ADFONTES_UPLOAD_LIMIT:-10MB}
+    networks: [database, edge]
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=128m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 35s
+networks:
+  edge: {}
+  database:
+    internal: false
+volumes:
+  pgdata:

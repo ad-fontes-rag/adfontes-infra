@@ -1,0 +1,15 @@
+.env*
+!.env.example
+*.key
+*.pem
+*.jks
+*.p12
+id_*
+.idea/
+.vscode/
+data/
+pgdata/
+.current
+.current.tmp
+.previous
+.deploy.lock

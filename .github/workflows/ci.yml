@@ -1,0 +1,36 @@
+name: Infrastructure
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: infra-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate configuration and start an isolated backbone
+        run: |
+          set -euo pipefail
+          for script in *.sh apisix/*.sh; do bash -n "$script"; done
+          export POSTGRES_PASSWORD=$(openssl rand -hex 24)
+          export ADFONTES_DB_PASSWORD=$(openssl rand -hex 24)
+          export ADFONTES_MIGRATION_PASSWORD=$(openssl rand -hex 24)
+          export ADFONTES_IMAGE_DIGEST=sha256:$(openssl rand -hex 32)
+          export ADFONTES_BACKBONE_PROJECT="check-$GITHUB_RUN_ID"
+          export ADFONTES_PORT=0
+          for file in compose*.yaml; do docker compose -f "$file" config -q; done
+          backbone() { docker compose -f compose.infra.yaml "$@"; }
+          trap 'backbone down -v' EXIT
+          backbone up -d --build --wait --wait-timeout 120
+          backbone exec -T db psql -U postgres -d adfontes -Atc "select extversion from pg_extension where extname='vector'" | grep -Fx 1.0.0
+          test "$(docker network inspect -f '{{.Internal}}' "${ADFONTES_BACKBONE_PROJECT}_database")" = true

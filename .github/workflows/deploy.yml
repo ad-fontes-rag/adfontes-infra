@@ -1,0 +1,62 @@
+name: Deploy
+on:
+  workflow_dispatch:
+    inputs:
+      digest:
+        description: Signed Ad Fontes SHA-256 image digest
+        type: string
+        required: true
+permissions: {}
+concurrency:
+  group: production
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    env:
+      DIGEST: ${{ inputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Verify the release identity
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          [[ $DIGEST =~ ^sha256:[a-f0-9]{64}$ ]]
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          cosign verify --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-identity-regexp '^https://github\.com/ad-fontes-rag/adfontes/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' \
+            "ghcr.io/ad-fontes-rag/adfontes@$DIGEST" >/dev/null
+      - name: Sync configuration and check readiness
+        env:
+          HOST: ${{ vars.ADFONTES_SSH_HOST }}
+          ACCOUNT: ${{ vars.ADFONTES_SSH_USER }}
+          DIR: ${{ vars.ADFONTES_DEPLOY_DIR || '/opt/adfontes' }}
+          PRIVATE_KEY: ${{ secrets.ADFONTES_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.ADFONTES_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          [[ $HOST =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]
+          [[ $ACCOUNT =~ ^[a-z_][a-z0-9_-]*$ && $ACCOUNT != root ]]
+          [[ $DIR =~ ^(/[a-zA-Z0-9_-]+)+$ ]]
+          umask 077
+          key=$(mktemp)
+          pins=$(mktemp)
+          trap 'rm -f "$key" "$pins"' EXIT
+          printf '%s\n' "$PRIVATE_KEY" > "$key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$pins"
+          remote() {
+            ssh -o BatchMode=yes -o ConnectTimeout=15 -o IdentitiesOnly=yes -i "$key" \
+              -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$pins" "$ACCOUNT@$HOST" "$@"
+          }
+          tar cf - compose.infra.yaml compose.prod.yaml start-app.sh apisix postgres/init/01-roles.sql |
+            remote "mkdir -p $DIR && tar xf - -C $DIR"
+          remote "bash -s -- $DIR $DIGEST" < deploy.sh
