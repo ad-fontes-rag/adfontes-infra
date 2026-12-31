@@ -35,12 +35,4 @@ jobs:
           backbone exec -T db psql -U postgres -d adfontes -Atc "select extversion from pg_extension where extname='vector'" | grep -Fx 1.0.0
           test "$(docker network inspect -f '{{.Internal}}' "${ADFONTES_BACKBONE_PROJECT}_database")" = true
       - name: Verify the runner image without registering it
-        run: |
-          docker compose -f compose.runners.yaml build runner
-          docker compose -f compose.runners.yaml run --rm --no-deps -T --entrypoint bash runner -ec '
-            test "$(id -u)" != 0
-            test ! -S /var/run/docker.sock
-            bash -n /start.sh
-            ./bin/Runner.Listener --version
-            externals/node24/bin/node -v
-          '
+        run: ./run-runner.sh --check

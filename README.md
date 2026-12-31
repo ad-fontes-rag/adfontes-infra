@@ -27,12 +27,15 @@ Dispatch Deploy on main with the signed digest from the application release summ
 
 Use a dedicated Linux x64 Docker host separate from production. The manual runner checks in both repositories target group `adfontes-runners` with labels `self-hosted`, `linux`, `x64` and `adfontes-docker`. Restrict group access to each repository's `.github/workflows/runner-check.yml@refs/heads/main`. Automated CI, releases and deployments use GitHub-hosted runners.
 
-From this repository on the runner host, build once. Then supply a fresh organization registration token over standard input for each container. The GitHub CLI must be authenticated as an authorized organization administrator on the host.
+On the runner host, use an account with Docker access. Install Git, Bash and Docker Compose v2. Start a terminal multiplexer such as tmux to keep the foreground process running after SSH disconnects.
 
 ```sh
-docker compose -f compose.runners.yaml build runner
-gh api -X POST orgs/ad-fontes-rag/actions/runners/registration-token --jq .token |
-  docker compose -f compose.runners.yaml run --rm -T runner
+git clone https://github.com/ad-fontes-rag/adfontes-infra.git
+cd adfontes-infra
+./run-runner.sh --check
+./run-runner.sh
 ```
 
-Dispatch **Manual runner check** from main. Each container handles one job and exits. Repeat the pipeline in another terminal for parallel workers. Forward logs to protected storage. Update the pinned runner image regularly because automatic updates are disabled. The container has no host Docker socket, production credentials or application networks.
+At the hidden prompt paste only a fresh registration token from **ad-fontes-rag → Settings → Actions → Runners → New self-hosted runner**. The launcher passes it through standard input. Never put it in a file, command argument or chat. The check mode skips registration.
+
+Dispatch **Manual runner check** from main. Each container handles one job and exits. Run the launcher again in another terminal for parallel workers. Forward logs to protected storage. Update the pinned runner image regularly because automatic updates are disabled. The container has no host Docker socket, production credentials or application networks.
