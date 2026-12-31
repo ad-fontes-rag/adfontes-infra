@@ -1,0 +1,20 @@
+name: Manual runner check
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on:
+      group: adfontes-runners
+      labels: [self-hosted, linux, x64, adfontes-docker]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check runner isolation and scripts
+        run: |
+          test "$(id -u)" != 0
+          test ! -S /var/run/docker.sock
+          for script in *.sh apisix/*.sh runners/*.sh; do bash -n "$script"; done
