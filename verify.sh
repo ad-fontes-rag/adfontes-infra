@@ -15,17 +15,26 @@ export ADFONTES_BACKBONE_PROJECT="adfontes-test-$$"
 docker compose -f infra/compose.infra.yaml config -q
 docker compose -f infra/compose.prod.yaml config -q
 docker compose -f infra/compose.yaml config -q
-tmp=$(mktemp -d)
-echo "services: {app: {image: $1}}" > "$tmp/app.yaml"
+tmp=$(mktemp -d "$PWD/backend/build/storage-test.XXXXXXXX")
+mkdir "$tmp/probe"
+javac -d "$tmp/probe" infra/StorageCheck.java
+cat > "$tmp/app.yaml" <<EOF
+services:
+  app:
+    image: $1
+    volumes:
+      - $tmp/probe:/probe:ro
+EOF
 echo "services: {gateway: {image: ${2:-adfontes-gateway:verify}}}" > "$tmp/backbone.yaml"
 compose() { docker compose -p "$ADFONTES_BACKBONE_PROJECT-app" -f infra/compose.prod.yaml -f "$tmp/app.yaml" "$@"; }
 backbone() { docker compose -p "$ADFONTES_BACKBONE_PROJECT" -f infra/compose.infra.yaml -f "$tmp/backbone.yaml" "$@"; }
 cleanup() {
-  compose down
+  compose down -v
   backbone down -v
   rm -f "$tmp/app.yaml" "$tmp/backbone.yaml" "$tmp/index" "$tmp/asset"
   rm -rf "$tmp/chrome" "$tmp/dom"
-  rmdir "$tmp"
+  rm -f "$tmp/probe/StorageCheck.class"
+  rmdir "$tmp/probe" "$tmp"
 }
 trap cleanup EXIT
 backbone pull db
@@ -39,10 +48,13 @@ before=$(infra_state)
 test "$(docker network inspect -f '{{.Internal}}' "${ADFONTES_BACKBONE_PROJECT}_database")" = true
 start_app || { compose logs app >&2; backbone logs gateway >&2; exit 1; }
 first=$(compose ps -q app)
+marker=$(openssl rand -hex 16)
+compose exec -T app java -cp /probe StorageCheck write "$marker"
 compose down --remove-orphans
 test "$before" = "$(infra_state)"
 start_app || { compose logs app >&2; backbone logs gateway >&2; exit 1; }
 test "$first" != "$(compose ps -q app)"
+compose exec -T app java -cp /probe StorageCheck verify "$marker"
 test "$before" = "$(infra_state)"
 id=$(compose ps -q app)
 test "$(docker inspect -f '{{.Config.User}} {{.HostConfig.ReadonlyRootfs}}' "$id")" = '10001:10001 true'

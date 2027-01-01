@@ -17,6 +17,12 @@ The `adfontes` project owns PostgreSQL 19.0 with pgvector 1.0.0, its named volum
 
 The `adfontes-app` project in `compose.prod.yaml` joins two external networks. Only APISIX and the app share `adfontes_edge`. Only PostgreSQL and the app share the internal `adfontes_database`. Stopping the app leaves the backbone running. Apply backbone changes separately in a maintenance window. Keep database backups and avoid removing volumes.
 
+## Document storage
+
+Only the app mounts the `documents` volume at `/var/lib/adfontes/documents`. The image sets `ADFONTES_DOCUMENT_STORAGE_PATH` to that directory, owned by UID and GID 10001 with mode 0700. The rest of the root filesystem stays read-only with a separate temporary filesystem at /tmp.
+
+Default volume names are `adfontes_documents` for local Compose and `adfontes-app_documents` for production. A normal stop, replacement, rollback or `docker compose down` retains the files. Keep the Compose project name stable and avoid `down -v`. Back up the volume alongside PostgreSQL before maintenance. Files live on the Docker host. Container replacement protection does not cover host loss.
+
 ## Deploy an application release
 
 Grant this repository read access to the private GHCR package under its Actions access settings. Log the VPS account into ghcr.io with read:packages only. Protect main, restrict the GitHub production environment to main and configure approvals. Set variables `ADFONTES_SSH_HOST`, `ADFONTES_SSH_USER` and optionally `ADFONTES_DEPLOY_DIR`. Set secrets `ADFONTES_SSH_KEY` and `ADFONTES_KNOWN_HOSTS` using an independently verified host key.

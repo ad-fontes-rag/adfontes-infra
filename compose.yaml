@@ -23,6 +23,8 @@ services:
       ADFONTES_POOL_SIZE: ${ADFONTES_POOL_SIZE:-8}
       ADFONTES_UPLOAD_LIMIT: ${ADFONTES_UPLOAD_LIMIT:-10MB}
     networks: [database, edge]
+    volumes:
+      - documents:/var/lib/adfontes/documents
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,size=128m
@@ -35,3 +37,4 @@ networks:
     internal: false
 volumes:
   pgdata:
+  documents:

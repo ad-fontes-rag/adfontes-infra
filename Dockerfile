@@ -7,6 +7,9 @@ COPY . .
 RUN --mount=type=cache,target=/root/.gradle --mount=type=cache,target=/root/.npm \
     ./gradlew --no-daemon :backend:bootJar && "$JAVA_HOME/bin/javac" -d /probe infra/Readiness.java
 
+# Docker initializes an empty named volume from this private, app-owned directory.
+RUN install -d -m 0700 /storage/documents
+
 FROM eclipse-temurin:27-jre@sha256:e75a6c838b4ae25e225bd1c3d9cec1e705a2f451ab766b14315b93882623267d AS jre
 # Keep only the JRE from the Temurin distribution.
 
@@ -19,6 +22,8 @@ LABEL org.opencontainers.image.title="Ad Fontes" \
 WORKDIR /app
 COPY --from=build /workspace/backend/build/libs/adfontes.jar .
 COPY --from=build /probe/Readiness.class .
+COPY --from=build --chown=10001:10001 /storage/ /var/lib/adfontes/
+ENV ADFONTES_DOCUMENT_STORAGE_PATH=/var/lib/adfontes/documents
 USER 10001:10001
 EXPOSE 8080
 STOPSIGNAL SIGTERM
