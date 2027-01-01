@@ -33,15 +33,19 @@ Dispatch Deploy on main with the signed digest from the application release summ
 
 Use a dedicated Linux x64 Docker host separate from production. The manual runner checks in both repositories target group `adfontes-runners` with labels `self-hosted`, `linux`, `x64` and `adfontes-docker`. Restrict group access to each repository's `.github/workflows/runner-check.yml@refs/heads/main`. Automated CI, releases and deployments use GitHub-hosted runners.
 
-On the runner host, use an account with Docker access. Install Git, Bash and Docker Compose v2. Start a terminal multiplexer such as tmux to keep the foreground process running after SSH disconnects.
+Install Git, Bash and Compose v2 on a dedicated Docker host with the daemon enabled at boot. Use an account with Docker access. Run once per runner, choosing a distinct project name for each instance.
 
 ```sh
 git clone https://github.com/ad-fontes-rag/adfontes-infra.git
 cd adfontes-infra
+export COMPOSE_PROJECT_NAME=adfontes-runners
 ./run-runner.sh --check
 ./run-runner.sh
+docker compose -f compose.runners.yaml ps
 ```
 
-At the hidden prompt paste only a fresh registration token from **ad-fontes-rag → Settings → Actions → Runners → New self-hosted runner**. The launcher passes it through standard input. Never put it in a file, command argument or chat. The check mode skips registration.
+On first setup, paste a fresh organization registration token at the hidden prompt. Get it from **ad-fontes-rag → Settings → Actions → Runners → New self-hosted runner**. Never put tokens in files, command arguments or chat. Check mode skips registration.
 
-Dispatch **Manual runner check** from main. Each container handles one job and exits. Run the launcher again in another terminal for parallel workers. Forward logs to protected storage. Update the pinned runner image regularly because automatic updates are disabled. The container has no host Docker socket, production credentials or application networks.
+The launcher starts a detached self-hosted runner. It accepts successive jobs and restarts after a crash or Docker restart unless explicitly stopped. You can disconnect SSH. A private named volume retains its identity and credentials across container replacements. Treat that volume as a secret. Do not copy it between runners or use `down -v`. The runner has no Docker socket or application networks. A persistent runner can retain job files, so only allow the approved trusted workflows.
+
+Dispatch **Manual runner check** from main. For another runner use a different `COMPOSE_PROJECT_NAME`, for example `adfontes-runners-2`, and repeat the launcher. Keep the same name when managing that instance. To update an idle runner, pull the latest infrastructure revision and rerun the launcher. Automatic runner binary updates are disabled. Revoke retired registrations in GitHub before disposing of their volumes.

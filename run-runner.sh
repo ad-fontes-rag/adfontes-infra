@@ -19,7 +19,9 @@ compose build runner </dev/null
 compose run --rm --no-deps -T --entrypoint bash runner -ec '
   test "$(id -u)" != 0
   test ! -S /var/run/docker.sock
+  test -w /home/runner/state
   bash -n /start.sh
+  bash -n ./env.sh
   ./bin/Runner.Listener --version 2>/dev/null
   externals/node24/bin/node -v
 ' </dev/null
@@ -28,10 +30,6 @@ if [[ ${1:-} == --check ]]; then
   exit 0
 fi
 
-IFS= read -rs -p 'Fresh registration token for ad-fontes-rag: ' token
-printf '\n' >&2
-if [[ -z $token || $token == *[[:space:]]* ]]; then
-  echo 'Expected a single nonempty registration token.' >&2
-  exit 1
-fi
-printf '%s\n' "$token" | compose run --rm --no-deps -T runner
+compose run --rm --no-deps runner configure
+compose up -d --no-build runner
+compose ps runner

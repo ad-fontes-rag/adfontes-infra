@@ -3,11 +3,14 @@ services:
   runner:
     build: ./runners
     init: true
-    stdin_open: true
-    restart: "no"
+    volumes:
+      - registration:/home/runner/state
+    restart: unless-stopped
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     mem_limit: 4g
     cpus: 2
     pids_limit: 512
     stop_grace_period: 30s
+volumes:
+  registration:

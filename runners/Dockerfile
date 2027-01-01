@@ -12,6 +12,7 @@ RUN echo 'deb https://snapshot.ubuntu.com/ubuntu/20261230T000000Z/ noble-securit
       libc6=2.39-0ubuntu8.14 libc-bin=2.39-0ubuntu8.14 login=1:4.13+dfsg1-4ubuntu3.4 passwd=1:4.13+dfsg1-4ubuntu3.4 && \
     rm -rf /var/lib/apt/lists/* /tmp/security.list
 COPY --chmod=555 start.sh /start.sh
+RUN install -d -m 0700 -o runner -g runner /home/runner/state
 USER runner
 WORKDIR /home/runner
 ENTRYPOINT ["/start.sh"]
